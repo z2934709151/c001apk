@@ -77,6 +77,7 @@ class LoginActivity : BaseActivity<ActivityLoginBinding>() {
             account.filters = arrayOf(filter)
             password.filters = arrayOf(filter)
             sms.filters = arrayOf(filter)
+            code.filters = arrayOf(filter)
             captchaText.filters = arrayOf(filter)
         }
 
@@ -159,7 +160,7 @@ class LoginActivity : BaseActivity<ActivityLoginBinding>() {
         viewModel.loginData["login"] = binding.account.text.toString()
         viewModel.loginData["password"] = binding.password.text.toString()
         viewModel.loginData["captcha"] = binding.captchaText.text.toString()
-        viewModel.loginData["code"] = ""
+        viewModel.loginData["code"] = binding.code.text.toString()
         viewModel.onTryLogin()
     }
 
