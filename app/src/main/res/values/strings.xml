@@ -64,6 +64,7 @@
     <string name="loginPhone">短信登录</string>
     <string name="get_sms_token">获取验证码</string>
     <string name="sms_token">验证码</string>
+    <string name="verify_code">验证码</string>
     <string name="loginPass">密码登录</string>
     <string name="no_more">没有更多了</string>
     <string name="feedback">反馈</string>
