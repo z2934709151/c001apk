@@ -23,7 +23,35 @@ object AddCookiesInterceptor : Interceptor {
 
     @Throws(IOException::class)
     override fun intercept(chain: Interceptor.Chain): Response {
-        val builder: Request.Builder = chain.request().newBuilder()
+        val original = chain.request()
+        val isCoolapkApi = original.url.host in setOf("api.coolapk.com", "api2.coolapk.com")
+        if (isCoolapkApi && !SzlmProtocol.isValidId(PrefManager.SZLMID)) {
+            SzlmProtocol.ensureValidId(forceRefresh = false)
+        }
+
+        val request = buildRequest(original)
+        val response = chain.proceed(request)
+
+        if (isCoolapkApi && isCaptchaSensitivePath(original.url.encodedPath)) {
+            val preview = runCatching { response.peekBody(4096).string() }.getOrNull().orEmpty()
+            if (preview.contains("err_request_captcha_v2")) {
+                if (SzlmProtocol.ensureValidId(forceRefresh = true)) {
+                    response.close()
+                    return chain.proceed(buildRequest(original))
+                }
+            }
+        }
+        return response
+    }
+
+    private fun isCaptchaSensitivePath(path: String): Boolean {
+        return path == "/v6/feed/replyList" ||
+            path == "/v6/feed/reply" ||
+            path == "/v6/feed/detail"
+    }
+
+    private fun buildRequest(original: Request): Request {
+        val builder: Request.Builder = original.newBuilder()
         val deviceCode = TokenDeviceUtils.getLastingDeviceCode()
         val token = deviceCode.getTokenV2()
         builder.apply {
@@ -50,7 +78,7 @@ object AddCookiesInterceptor : Interceptor {
                 )
             else header("Cookie", SESSID)
         }
-        return chain.proceed(builder.build().withFeedApiCompatibility())
+        return builder.build().withFeedApiCompatibility()
     }
 
     private fun Request.withFeedApiCompatibility(): Request {
