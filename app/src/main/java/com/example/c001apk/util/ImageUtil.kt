@@ -75,7 +75,10 @@ object ImageUtil {
 
     fun proxyImageUrl(url: String): String {
         var httpsUrl = url.http2https
-        //
+        // 酷安 HDR 原图（-uhdr / -xhdr）不走 wsrv.nl 代理，避免丢失 Ultra HDR Gainmap 元数据
+        if (httpsUrl.isCoolApkHdrUrl()) {
+            return httpsUrl
+        }
         val flag =
             "proxy" == PrefManager.imageQuality && !httpsUrl.startsWith("https://wsrv.nl/")
         if (flag) {
@@ -286,6 +289,13 @@ object ImageUtil {
                 originList.add(httpsUrl)
             thumbList.add(httpsUrl)
         }
+        val hasHdr = originList.any { it.isCoolApkHdrUrl() }
+        val defaultAutoLoad = when (PrefManager.imageQuality) {
+            "auto", "proxy" -> NetWorkUtil.isWifiConnected()
+            "origin" -> true
+            "thumbnail" -> false
+            else -> true
+        }
         Mojito.start(imageView.context) {
             urls(thumbList, originList)
             position(position)
@@ -295,16 +305,17 @@ object ImageUtil {
             if (urlList.size != 1)
                 setIndicator(CircleIndexIndicator())
             views(nineGridView.getImageViews().toTypedArray())
-            when (PrefManager.imageQuality) {
-                "auto", "proxy" ->
-                    if (NetWorkUtil.isWifiConnected())
-                        autoLoadTarget(true)
-                    else
-                        autoLoadTarget(false)
-
-                "origin" -> autoLoadTarget(true)
-
-                "thumbnail" -> autoLoadTarget(false)
+            autoLoadTarget(defaultAutoLoad)
+            if (hasHdr) {
+                setActivityCoverLoader(HdrActivityCoverLoader())
+                multiContentLoader(
+                    providerLoader = { pos ->
+                        HdrSketchImageLoadFactory(originList.getOrNull(pos).orEmpty())
+                    },
+                    providerEnableTargetLoad = { pos ->
+                        defaultAutoLoad || originList.getOrNull(pos).orEmpty().isCoolApkHdrUrl()
+                    }
+                )
             }
             fragmentCoverLoader {
                 DefaultTargetFragmentCover()
@@ -366,20 +377,26 @@ object ImageUtil {
             thumbList.add("${httpsUrl}.s.jpg")
             originList.add(httpsUrl)
         }
+        val hasHdr = originList.any { it.isCoolApkHdrUrl() }
+        val defaultAutoLoad = when (PrefManager.imageQuality) {
+            "auto", "proxy" -> NetWorkUtil.isWifiConnected()
+            "origin" -> true
+            "thumbnail" -> false
+            else -> true
+        }
         Mojito.start(context) {
             urls(thumbList, originList)
-            when (PrefManager.imageQuality) {
-                "auto", "proxy" ->
-                    if (NetWorkUtil.isWifiConnected())
-                        autoLoadTarget(true)
-                    else
-                        autoLoadTarget(false)
-
-                "origin" -> autoLoadTarget(true)
-
-                "thumbnail" -> autoLoadTarget(false)
-
-                else -> autoLoadTarget(true)
+            autoLoadTarget(defaultAutoLoad)
+            if (hasHdr) {
+                setActivityCoverLoader(HdrActivityCoverLoader())
+                multiContentLoader(
+                    providerLoader = { pos ->
+                        HdrSketchImageLoadFactory(originList.getOrNull(pos).orEmpty())
+                    },
+                    providerEnableTargetLoad = { pos ->
+                        defaultAutoLoad || originList.getOrNull(pos).orEmpty().isCoolApkHdrUrl()
+                    }
+                )
             }
             fragmentCoverLoader {
                 DefaultTargetFragmentCover()
@@ -416,9 +433,17 @@ object ImageUtil {
         imageView: ImageView,
         url: String
     ) {
-        imageView.mojito(url.http2https) {
+        val targetUrl = url.http2https
+        imageView.mojito(targetUrl) {
             progressLoader {
                 DefaultPercentProgress()
+            }
+            if (targetUrl.isCoolApkHdrUrl()) {
+                setActivityCoverLoader(HdrActivityCoverLoader())
+                multiContentLoader(
+                    providerLoader = { HdrSketchImageLoadFactory(targetUrl) },
+                    providerEnableTargetLoad = { true }
+                )
             }
             setOnMojitoListener(object : SimpleMojitoViewCallback() {
                 override fun onClickDownload(fragmentActivity: FragmentActivity?, url: String) {
