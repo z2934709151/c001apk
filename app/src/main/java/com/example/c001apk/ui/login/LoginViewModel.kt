@@ -156,18 +156,23 @@ class LoginViewModel @Inject constructor(
         }
     }
 
+    fun onWebLoginSuccess(uid: String) {
+        this.uid = uid
+        onGetProfile()
+    }
+
     private fun onGetProfile() {
         viewModelScope.launch(Dispatchers.IO) {
             networkRepo.getProfile(uid.toString())
                 .collect { result ->
                     val data = result.getOrNull()
-                    data?.data.let {
-                        PrefManager.userAvatar = data?.data?.userAvatar.toString()
-                        PrefManager.level = data?.data?.level.toString()
-                        PrefManager.experience = data?.data?.experience.toString()
-                        PrefManager.nextLevelExperience = data?.data?.nextLevelExperience.toString()
-                        afterLogin.postValue(Event(true))
+                    data?.data?.let { profile ->
+                        PrefManager.userAvatar = profile.userAvatar.toString()
+                        PrefManager.level = profile.level.toString()
+                        PrefManager.experience = profile.experience.toString()
+                        PrefManager.nextLevelExperience = profile.nextLevelExperience.toString()
                     }
+                    afterLogin.postValue(Event(true))
                 }
         }
 

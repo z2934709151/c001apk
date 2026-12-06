@@ -1,40 +1,42 @@
 package com.example.c001apk.ui.login
 
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import android.text.InputFilter
-import android.text.InputFilter.LengthFilter
-import android.text.InputType
-import android.text.Spanned
+import android.view.KeyEvent
+import android.view.Menu
 import android.view.MenuItem
-import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.core.view.isVisible
 import com.example.c001apk.R
+import com.example.c001apk.constant.Constants
 import com.example.c001apk.databinding.ActivityLoginBinding
 import com.example.c001apk.ui.base.BaseActivity
 import com.example.c001apk.ui.main.MainActivity
 import com.example.c001apk.util.ActivityCollector
-import com.example.c001apk.util.CookieUtil.isGetCaptcha
-import com.example.c001apk.util.CookieUtil.isGetSmsLoginParam
-import com.example.c001apk.util.CookieUtil.isPreGetLoginParam
-import com.example.c001apk.util.CookieUtil.isTryLogin
-import com.example.c001apk.util.LoginUtils.createRandomNumber
+import com.example.c001apk.util.PrefManager
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class LoginActivity : BaseActivity<ActivityLoginBinding>() {
 
-    private val viewModel by viewModels<LoginViewModel>()
-    private var isLoginPass = true
+    companion object {
+        private const val LOGIN_URL = "https://account.coolapk.com/auth/login?type=mobile"
+        private const val COOLAPK_HOME_URL = "https://www.coolapk.com"
+    }
 
-    private val filter =
-        InputFilter { source: CharSequence, _: Int, _: Int, _: Spanned?, _: Int, _: Int ->
-            if (source == " ")
-                return@InputFilter ""
-            else
-                return@InputFilter null
-        }
+    private val viewModel by viewModels<LoginViewModel>()
+    private var completingLogin = false
+    private var isDestroyedFlag = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,101 +45,10 @@ class LoginActivity : BaseActivity<ActivityLoginBinding>() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         initObserve()
-
-        isPreGetLoginParam = true
-        viewModel.onPreGetLoginParam()
-
-        /*viewModel.smsLoginParamData.observe(this) { result ->
-            val response = result.getOrNull()
-            val body = response?.body()?.string()
-            body?.apply {
-                viewModel.requestHash = Jsoup.parse(this).createRequestHash()
-            }
-            response?.apply {
-                try {
-                    val cookies = response.headers().values("Set-Cookie")
-                    val session = cookies[0]
-                    val sessionID = session.substring(0, session.indexOf(";"))
-                    SESSID = sessionID
-                } catch (e: Exception) {
-                    Toast.makeText(this@LoginActivity, "无法获取cookie", Toast.LENGTH_SHORT).show()
-                    e.printStackTrace()
-                }
-            }
-        }*/
-
-        /*viewModel.getSmsTokenData.observe(this) { result ->
-            val response = result.getOrNull()
-            response?.apply {
-                viewModel.key = response.headers().values("Location").toString()
-            }
-        }*/
-
-        binding.apply {
-            account.filters = arrayOf(filter)
-            password.filters = arrayOf(filter)
-            sms.filters = arrayOf(filter)
-            code.filters = arrayOf(filter)
-            captchaText.filters = arrayOf(filter)
-        }
-
-
-        /*binding.getSMS.setOnClickListener {
-            if (binding.account.text.toString() == "")
-                Toast.makeText(this, "手机号不能为空", Toast.LENGTH_SHORT).show()
-            else if (binding.account.text.toString().length != 11)
-                Toast.makeText(this, "手机号不合规", Toast.LENGTH_SHORT).show()
-            else
-                getSMS()
-        }*/
-
-        binding.login.setOnClickListener {
-            if (isLoginPass) {
-                if (binding.account.text.toString() == "" || binding.password.text.toString() == "")
-                    Toast.makeText(this, "用户名或密码为空", Toast.LENGTH_SHORT).show()
-                else
-                    tryLogin()
-            } else {
-                if (binding.account.text.toString() == "" || binding.sms.text.toString() == "")
-                    Toast.makeText(this, "手机号或验证码为空", Toast.LENGTH_SHORT).show()
-                else
-                    tryLogin()
-            }
-
-        }
-
-        binding.captchaImg.setOnClickListener {
-            getCaptcha()
-        }
-
+        initWebView()
     }
 
     private fun initObserve() {
-        viewModel.getCaptcha.observe(this) { event ->
-            event.getContentIfNotHandledOrReturnNull()?.let {
-                Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
-                when (it) {
-                    "图形验证码不能为空" -> {
-                        binding.captcha.isVisible = true
-                        viewModel.onGetCaptcha()
-                    }
-
-                    "图形验证码错误" -> viewModel.onGetCaptcha()
-
-                    "密码错误" -> {
-                        if (binding.captcha.visibility == View.VISIBLE)
-                            viewModel.onGetCaptcha()
-                    }
-                }
-            }
-        }
-
-        viewModel.showCaptcha.observe(this) { event ->
-            event.getContentIfNotHandledOrReturnNull()?.let {
-                binding.captchaImg.setImageBitmap(it)
-            }
-        }
-
         viewModel.toastText.observe(this) { event ->
             event.getContentIfNotHandledOrReturnNull()?.let {
                 Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
@@ -151,71 +62,189 @@ class LoginActivity : BaseActivity<ActivityLoginBinding>() {
         }
     }
 
-    private fun tryLogin() {
-        Toast.makeText(this, "正在登录...", Toast.LENGTH_SHORT).show()
-        isTryLogin = true
-        viewModel.loginData["submit"] = "1"
-        viewModel.loginData["randomNumber"] = createRandomNumber()
-        viewModel.loginData["requestHash"] = viewModel.requestHash
-        viewModel.loginData["login"] = binding.account.text.toString()
-        viewModel.loginData["password"] = binding.password.text.toString()
-        viewModel.loginData["captcha"] = binding.captchaText.text.toString()
-        viewModel.loginData["code"] = binding.code.text.toString()
-        viewModel.onTryLogin()
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun initWebView() {
+        binding.webView.settings.also {
+            it.javaScriptEnabled = true
+            it.blockNetworkImage = false
+            it.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            it.domStorageEnabled = true
+            it.setSupportZoom(true)
+            it.builtInZoomControls = true
+            it.displayZoomControls = false
+            it.cacheMode = WebSettings.LOAD_NO_CACHE
+            it.defaultTextEncodingName = "UTF-8"
+            it.allowContentAccess = true
+            it.useWideViewPort = true
+            it.loadWithOverviewMode = true
+            it.javaScriptCanOpenWindowsAutomatically = true
+            it.loadsImagesAutomatically = true
+            it.allowFileAccess = false
+            it.userAgentString = WebSettings.getDefaultUserAgent(this)
+        }
+
+        binding.webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                finishLoginIfReady(url)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                finishLoginIfReady(url)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val requestUrl = request?.url?.toString() ?: return false
+                if (finishLoginIfReady(requestUrl)) return true
+                if (!requestUrl.startsWith("http://") && !requestUrl.startsWith("https://")) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(requestUrl)))
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                    return true
+                }
+                return super.shouldOverrideUrlLoading(view, request)
+            }
+        }
+
+        binding.webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (newProgress == 100) {
+                    binding.progressBar.isVisible = false
+                } else {
+                    binding.progressBar.isVisible = true
+                    binding.progressBar.progress = newProgress
+                }
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                super.onReceivedTitle(view, title)
+                if (!title.isNullOrBlank()) {
+                    binding.toolBar.title = title
+                }
+            }
+        }
+
+        prepareCookiesAndLoad()
     }
 
-    /*override fun onPrepareOptionsMenu(menu: Menu?): Boolean {
-        menuInflater.inflate(R.menu.login_menu, menu)
+    private fun prepareCookiesAndLoad() {
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(binding.webView, true)
+        cookieManager.removeAllCookies {
+            if (isDestroyedFlag) return@removeAllCookies
+            val baseCookies = mutableListOf(
+                "displayVersion=v14",
+                "forward=$COOLAPK_HOME_URL"
+            )
+            if (PrefManager.SZLMID.isNotBlank()) {
+                baseCookies.add("DID=${PrefManager.SZLMID}")
+            }
+            var remaining = baseCookies.size
+            baseCookies.forEach { item ->
+                cookieManager.setCookie(
+                    COOLAPK_HOME_URL,
+                    "$item; Domain=.coolapk.com; Path=/; Secure"
+                ) {
+                    remaining--
+                    if (remaining == 0 && !isDestroyedFlag) {
+                        cookieManager.flush()
+                        binding.webView.post {
+                            if (!isDestroyedFlag) {
+                                binding.webView.loadUrl(
+                                    LOGIN_URL,
+                                    mutableMapOf("X-Requested-With" to Constants.APP_ID)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun finishLoginIfReady(url: String?): Boolean {
+        if (completingLogin || url.isNullOrBlank() || isDestroyedFlag) return false
+        val uri = Uri.parse(url)
+        val host = uri.host.orEmpty()
+        if (host != "www.coolapk.com" && host != "m.coolapk.com") return false
+
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.flush()
+        val combinedCookie = listOfNotNull(
+            cookieManager.getCookie(url),
+            cookieManager.getCookie(COOLAPK_HOME_URL)
+        ).joinToString("; ")
+
+        val cookieMap = combinedCookie.split(';')
+            .map { it.trim() }
+            .filter { '=' in it }
+            .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+
+        val uid = cookieMap["uid"]
+        val username = cookieMap["username"]
+        val token = cookieMap["token"]
+        if (uid.isNullOrEmpty() || username.isNullOrEmpty() || token.isNullOrEmpty()) {
+            return false
+        }
+
+        completingLogin = true
+        PrefManager.isLogin = true
+        PrefManager.uid = uid
+        PrefManager.username = username
+        PrefManager.token = token
+        viewModel.onWebLoginSuccess(uid)
         return true
-    }*/
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
+        menu?.add(0, R.id.refresh, 0, R.string.refresh)?.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        return true
+    }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             android.R.id.home -> finish()
-
-            R.id.loginPass -> {
-                isLoginPass = true
-                binding.account.inputType = InputType.TYPE_CLASS_TEXT
-                binding.account.filters = arrayOf(LengthFilter(99), filter)
-                binding.passLayout.isVisible = true
-                binding.smsLayout.isVisible = false
-                binding.getSMS.isVisible = false
-            }
-
-            R.id.loginPhone -> {
-                isLoginPass = false
-                binding.account.inputType = InputType.TYPE_CLASS_NUMBER
-                binding.account.filters = arrayOf(LengthFilter(11), filter)
-                binding.getSMS.isVisible = true
-                binding.smsLayout.isVisible = true
-                binding.passLayout.isVisible = false
-                isGetSmsLoginParam = true
-                //viewModel.getSmsLoginParam()
-            }
+            R.id.refresh -> binding.webView.reload()
         }
         return true
     }
 
-    /*private fun getSMS() {
-        isGetSmsToken = true
-        viewModel.getSmsData["submit"] = "1"
-        viewModel.getSmsData["requestHash"] = viewModel.requestHash
-        viewModel.getSmsData["country"] = "86"
-        viewModel.getSmsData["mobile"] = binding.account.text.toString()
-        viewModel.getSmsData["captcha"] = binding.captchaText.text.toString()
-        viewModel.getSmsData["randomNumber"] = createRandomNumber()
-        viewModel.getSmsToken()
-    }*/
-
-    private fun getCaptcha() {
-        isGetCaptcha = true
-        viewModel.onGetCaptcha()
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && binding.webView.canGoBack()) {
+            binding.webView.goBack()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun afterLogin() {
         ActivityCollector.recreateActivity(MainActivity::class.java.name)
         Toast.makeText(this, "登录成功", Toast.LENGTH_SHORT).show()
         finish()
+    }
+
+    override fun onDestroy() {
+        isDestroyedFlag = true
+        try {
+            binding.webView.apply {
+                stopLoading()
+                webChromeClient = null
+                loadUrl("about:blank")
+                (parent as? ViewGroup)?.removeView(this)
+                removeAllViews()
+                destroy()
+            }
+        } catch (e: Throwable) {
+            e.printStackTrace()
+        }
+        super.onDestroy()
     }
 
 }
