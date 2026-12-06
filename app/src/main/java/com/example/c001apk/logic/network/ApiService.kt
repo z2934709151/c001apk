@@ -1,7 +1,10 @@
 package com.example.c001apk.logic.network
 
 import com.example.c001apk.logic.model.CheckResponse
+import com.example.c001apk.logic.model.CloudCollection
+import com.example.c001apk.logic.model.CollectionResponse
 import com.example.c001apk.logic.model.CreateFeedResponse
+import com.google.gson.JsonElement
 import com.example.c001apk.logic.model.FeedContentResponse
 import com.example.c001apk.logic.model.HomeFeedResponse
 import com.example.c001apk.logic.model.LikeFeedResponse
@@ -14,6 +17,7 @@ import com.example.c001apk.logic.model.UserProfileResponse
 import okhttp3.MultipartBody
 import okhttp3.ResponseBody
 import retrofit2.Call
+import retrofit2.http.Field
 import retrofit2.http.FieldMap
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
@@ -256,6 +260,35 @@ interface ApiService {
         @Query("page") page: Int,
         @Query("lastItem") lastItem: String?
     ): Call<HomeFeedResponse>
+
+    @GET("/v6/collection/list")
+    fun getFeedCollections(
+        @Query("id") feedId: String,
+        @Query("page") page: Int,
+        @Query("firstItem") firstItem: String?,
+        @Query("lastItem") lastItem: String?,
+        @Query("uid") uid: String = "",
+        @Query("type") type: String = "feed",
+        @Query("showDefault") showDefault: Int = 1,
+    ): Call<CollectionResponse<List<CloudCollection>>>
+
+    @POST("/v6/collection/addItem")
+    @FormUrlEncoded
+    fun updateCollectionItem(
+        @FieldMap data: Map<String, String>
+    ): Call<CollectionResponse<JsonElement>>
+
+    @POST("/v6/collection/create")
+    @Multipart
+    fun createCollection(
+        @Part parts: List<MultipartBody.Part>
+    ): Call<CollectionResponse<JsonElement>>
+
+    @POST("/v6/collection/delete")
+    @FormUrlEncoded
+    fun deleteCollection(
+        @Field("id") id: String
+    ): Call<CollectionResponse<JsonElement>>
 
     @POST
     fun postDelete(
