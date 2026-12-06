@@ -271,7 +271,7 @@ private class LivePhotoContentLoader(
 
     override fun backToNormal() = delegate.backToNormal()
 
-    override fun loadanimstatu(isRunning: Boolean) = delegate.loadanimstatu(isRunning)
+    override fun loadAnimFinish() = delegate.loadAnimFinish()
 
     override fun needReBuildSize(): Boolean = delegate.needReBuildSize()
 
