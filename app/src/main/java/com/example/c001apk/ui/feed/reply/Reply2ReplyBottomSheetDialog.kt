@@ -29,6 +29,7 @@ import com.example.c001apk.databinding.DialogReplyToReplyBottomSheetBinding
 import com.example.c001apk.databinding.ItemCaptchaBinding
 import com.example.c001apk.logic.model.TotalReplyResponse
 import com.example.c001apk.util.PrefManager
+import com.example.c001apk.util.TokenDeviceUtils
 import com.example.c001apk.view.ReplyItemDecoration
 import com.example.c001apk.view.ReplyStaggerItemDecoration
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -336,11 +337,13 @@ class Reply2ReplyBottomSheetDialog : BottomSheetDialogFragment(), IOnPublishClic
         }
 
         override fun onLikeClick(type: String, id: String, isLike: Int) {
-            if (PrefManager.isLogin)
-                if (PrefManager.SZLMID.isEmpty())
-                    Toast.makeText(requireContext(), Constants.SZLM_ID, Toast.LENGTH_SHORT).show()
-                else
-                    viewModel.onPostLikeReply(id, isLike)
+            if (PrefManager.isLogin) {
+                if (PrefManager.SZLMID.isEmpty()) {
+                    PrefManager.SZLMID = TokenDeviceUtils.randHexString(16)
+                    PrefManager.xAppDevice = TokenDeviceUtils.getDeviceCode(false)
+                }
+                viewModel.onPostLikeReply(id, isLike)
+            }
         }
 
         override fun onReply(
@@ -351,16 +354,15 @@ class Reply2ReplyBottomSheetDialog : BottomSheetDialogFragment(), IOnPublishClic
             rPosition: Int?
         ) {
             if (PrefManager.isLogin) {
-                if (PrefManager.SZLMID == "") {
-                    Toast.makeText(requireContext(), Constants.SZLM_ID, Toast.LENGTH_SHORT)
-                        .show()
-                } else {
-                    viewModel.rid = id
-                    viewModel.ruid = uid
-                    viewModel.uname = username
-                    viewModel.position = position
-                    initReply()
+                if (PrefManager.SZLMID.isEmpty()) {
+                    PrefManager.SZLMID = TokenDeviceUtils.randHexString(16)
+                    PrefManager.xAppDevice = TokenDeviceUtils.getDeviceCode(false)
                 }
+                viewModel.rid = id
+                viewModel.ruid = uid
+                viewModel.uname = username
+                viewModel.position = position
+                initReply()
             }
         }
 
