@@ -164,7 +164,7 @@ interface ApiService {
     @GET
     fun getValidateCaptcha(@Url url: String): Call<ResponseBody>
 
-    @POST("v6/feed/reply")
+    @POST("/v6/feed/reply")
     @FormUrlEncoded
     fun postReply(
         @FieldMap data: HashMap<String, String>,
