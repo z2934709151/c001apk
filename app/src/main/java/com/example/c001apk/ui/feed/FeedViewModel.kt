@@ -8,6 +8,7 @@ import com.example.c001apk.adapter.FooterState
 import com.example.c001apk.adapter.LoadingState
 import com.example.c001apk.constant.Constants.LOADING_END
 import com.example.c001apk.constant.Constants.LOADING_FAILED
+import com.example.c001apk.logic.model.CloudCollection
 import com.example.c001apk.logic.model.FeedArticleContentBean
 import com.example.c001apk.logic.model.FeedEntity
 import com.example.c001apk.logic.model.HomeFeedResponse
@@ -438,6 +439,29 @@ class FeedViewModel @AssistedInject constructor(
         withContext(Dispatchers.IO) {
             historyRepo.insertFavorite(fav)
         }
+    }
+
+    suspend fun loadCloudCollections(): Result<List<CloudCollection>> = runCatching {
+        networkRepo.getFeedCollections(id)
+    }
+
+    suspend fun saveCloudCollections(
+        selectedIds: Set<String>,
+        removedIds: Set<String>
+    ): Result<Unit> = runCatching {
+        networkRepo.updateFeedCollections(id, selectedIds, removedIds)
+        Unit
+    }
+
+    suspend fun createCloudCollection(
+        title: String,
+        isPublic: Boolean
+    ): Result<CloudCollection> = runCatching {
+        networkRepo.createCollection(title, isPublic)
+    }
+
+    suspend fun deleteCloudCollection(collectionId: String): Result<Unit> = runCatching {
+        networkRepo.deleteCollection(collectionId)
     }
 
     fun saveHistory(

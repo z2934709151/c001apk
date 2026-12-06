@@ -8,6 +8,9 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
@@ -41,6 +44,7 @@ import com.example.c001apk.ui.feed.reply.ReplyRefreshListener
 import com.example.c001apk.ui.others.CopyActivity
 import com.example.c001apk.ui.others.WebViewActivity
 import com.example.c001apk.util.ClipboardUtil
+import com.example.c001apk.util.FeedExportUtil
 import com.example.c001apk.util.IntentUtil
 import com.example.c001apk.util.PrefManager
 import com.example.c001apk.util.ToastUtil
@@ -419,6 +423,7 @@ class FeedFragment : BaseFragment<FragmentFeedBinding>(), IOnPublishClickListene
             menu.findItem(R.id.showReply).isVisible =
                 resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
             menu.findItem(R.id.report).isVisible = PrefManager.isLogin
+            menu.findItem(R.id.cloudCollection)?.isVisible = PrefManager.isLogin
             menu.findItem(R.id.showQuestion).isVisible = viewModel.feedType == "answer"
 
             val favorite = menu.findItem(R.id.favorite)
@@ -479,6 +484,14 @@ class FeedFragment : BaseFragment<FragmentFeedBinding>(), IOnPublishClickListene
                     }
 
 
+                    R.id.cloudCollection -> {
+                        showCloudCollectionDialog()
+                    }
+
+                    R.id.exportFeed -> {
+                        showExportFeedDialog()
+                    }
+
                     R.id.favorite -> {
                         lifecycleScope.launch(Dispatchers.Main) {
                             val isFavorite = favorite.title == "取消收藏"
@@ -519,6 +532,154 @@ class FeedFragment : BaseFragment<FragmentFeedBinding>(), IOnPublishClickListene
                 }
                 return@setOnMenuItemClickListener true
             }
+        }
+    }
+
+    private fun showCloudCollectionDialog() {
+        ToastUtil.toast(requireContext(), "正在加载云端收藏夹...")
+        lifecycleScope.launch(Dispatchers.Main) {
+            val result = viewModel.loadCloudCollections()
+            result.onSuccess { collections ->
+                val titles = collections.map { it.title.orEmpty().ifBlank { "未命名收藏夹" } }.toTypedArray()
+                val initialSelected = collections.map { it.isCollected == 1 }.toBooleanArray()
+                val currentSelected = initialSelected.copyOf()
+
+                MaterialAlertDialogBuilder(requireContext()).apply {
+                    setTitle("云端收藏夹")
+                    if (collections.isEmpty()) {
+                        setMessage("暂无云端收藏夹，可点击下方按钮新建。")
+                    } else {
+                        setMultiChoiceItems(titles, currentSelected) { _, which, isChecked ->
+                            currentSelected[which] = isChecked
+                        }
+                    }
+                    setNegativeButton(android.R.string.cancel, null)
+                    setNeutralButton("新建收藏夹") { _, _ ->
+                        showCreateCollectionDialog()
+                    }
+                    if (collections.isNotEmpty()) {
+                        setPositiveButton("保存") { _, _ ->
+                            val selectedIds = linkedSetOf<String>()
+                            val removedIds = linkedSetOf<String>()
+                            collections.forEachIndexed { idx, col ->
+                                val cid = col.id ?: return@forEachIndexed
+                                if (currentSelected[idx]) {
+                                    selectedIds.add(cid)
+                                } else if (initialSelected[idx]) {
+                                    removedIds.add(cid)
+                                }
+                            }
+                            lifecycleScope.launch(Dispatchers.Main) {
+                                viewModel.saveCloudCollections(selectedIds, removedIds)
+                                    .onSuccess {
+                                        ToastUtil.toast(requireContext(), "云端收藏已更新")
+                                    }
+                                    .onFailure { err ->
+                                        ToastUtil.toast(requireContext(), err.message ?: "更新云端收藏失败")
+                                    }
+                            }
+                        }
+                    }
+                    show()
+                }
+            }.onFailure { err ->
+                ToastUtil.toast(requireContext(), err.message ?: "加载云端收藏夹失败")
+            }
+        }
+    }
+
+    private fun showCreateCollectionDialog() {
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24.dp, 12.dp, 24.dp, 0)
+        }
+        val titleInput = EditText(requireContext()).apply {
+            hint = "请输入收藏夹名称"
+            isSingleLine = true
+        }
+        val publicCheck = CheckBox(requireContext()).apply {
+            text = "公开收藏夹"
+            isChecked = false
+        }
+        container.addView(titleInput)
+        container.addView(publicCheck)
+
+        MaterialAlertDialogBuilder(requireContext()).apply {
+            setTitle("新建云端收藏夹")
+            setView(container)
+            setNegativeButton(android.R.string.cancel, null)
+            setPositiveButton("创建并继续") { _, _ ->
+                val name = titleInput.text.toString().trim()
+                if (name.isEmpty()) {
+                    ToastUtil.toast(requireContext(), "收藏夹名称不能为空")
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch(Dispatchers.Main) {
+                    viewModel.createCloudCollection(name, publicCheck.isChecked)
+                        .onSuccess {
+                            ToastUtil.toast(requireContext(), "已创建收藏夹：$name")
+                            showCloudCollectionDialog()
+                        }
+                        .onFailure { err ->
+                            ToastUtil.toast(requireContext(), err.message ?: "创建收藏夹失败")
+                        }
+                }
+            }
+            show()
+        }
+    }
+
+    private fun showExportFeedDialog() {
+        val options = arrayOf(
+            "导出为 Markdown (.md)",
+            "导出为 HTML (.html)",
+            "分享 Markdown 文件",
+            "分享 HTML 文件"
+        )
+        MaterialAlertDialogBuilder(requireContext()).apply {
+            setTitle("导出动态")
+            setItems(options) { _, which ->
+                val feedData = viewModel.feedDataList?.getOrNull(0)
+                val isHtml = which == 1 || which == 3
+                val content = if (isHtml) {
+                    FeedExportUtil.buildHtml(
+                        viewModel.id,
+                        viewModel.funame,
+                        viewModel.device,
+                        viewModel.dateLine,
+                        feedData,
+                        viewModel.articleList
+                    )
+                } else {
+                    FeedExportUtil.buildMarkdown(
+                        viewModel.id,
+                        viewModel.funame,
+                        viewModel.device,
+                        viewModel.dateLine,
+                        feedData,
+                        viewModel.articleList
+                    )
+                }
+                val ext = if (isHtml) "html" else "md"
+                val mime = if (isHtml) "text/html" else "text/markdown"
+                val fileName = "c001apk_feed_${viewModel.id}.$ext"
+
+                if (which == 0 || which == 1) {
+                    val ok = FeedExportUtil.saveToDownloads(requireContext(), fileName, mime, content)
+                    ToastUtil.toast(
+                        requireContext(),
+                        if (ok) "已导出至 Download/c001apk/$fileName" else "导出失败"
+                    )
+                } else {
+                    try {
+                        FeedExportUtil.shareExportFile(requireContext(), fileName, mime, content)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        ToastUtil.toast(requireContext(), "分享失败")
+                    }
+                }
+            }
+            show()
         }
     }
 
