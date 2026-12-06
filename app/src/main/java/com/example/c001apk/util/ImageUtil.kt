@@ -75,8 +75,8 @@ object ImageUtil {
 
     fun proxyImageUrl(url: String): String {
         var httpsUrl = url.http2https
-        // 酷安 HDR 原图（-uhdr / -xhdr）不走 wsrv.nl 代理，避免丢失 Ultra HDR Gainmap 元数据
-        if (httpsUrl.isCoolApkHdrUrl()) {
+        // 酷安 HDR（-uhdr / -xhdr）与实况图（-livepic）不走 wsrv.nl 代理，避免丢失 Gainmap 或内嵌视频
+        if (httpsUrl.isCoolApkRichMediaUrl()) {
             return httpsUrl
         }
         val flag =
@@ -290,6 +290,7 @@ object ImageUtil {
             thumbList.add(httpsUrl)
         }
         val hasHdr = originList.any { it.isCoolApkHdrUrl() }
+        val hasRichMedia = originList.any { it.isCoolApkRichMediaUrl() }
         val defaultAutoLoad = when (PrefManager.imageQuality) {
             "auto", "proxy" -> NetWorkUtil.isWifiConnected()
             "origin" -> true
@@ -306,14 +307,16 @@ object ImageUtil {
                 setIndicator(CircleIndexIndicator())
             views(nineGridView.getImageViews().toTypedArray())
             autoLoadTarget(defaultAutoLoad)
-            if (hasHdr) {
-                setActivityCoverLoader(HdrActivityCoverLoader())
+            if (hasRichMedia) {
+                if (hasHdr) {
+                    setActivityCoverLoader(HdrActivityCoverLoader(enableHdr = true))
+                }
                 multiContentLoader(
                     providerLoader = { pos ->
                         HdrSketchImageLoadFactory(originList.getOrNull(pos).orEmpty())
                     },
                     providerEnableTargetLoad = { pos ->
-                        defaultAutoLoad || originList.getOrNull(pos).orEmpty().isCoolApkHdrUrl()
+                        defaultAutoLoad || originList.getOrNull(pos).orEmpty().isCoolApkRichMediaUrl()
                     }
                 )
             }
@@ -378,6 +381,7 @@ object ImageUtil {
             originList.add(httpsUrl)
         }
         val hasHdr = originList.any { it.isCoolApkHdrUrl() }
+        val hasRichMedia = originList.any { it.isCoolApkRichMediaUrl() }
         val defaultAutoLoad = when (PrefManager.imageQuality) {
             "auto", "proxy" -> NetWorkUtil.isWifiConnected()
             "origin" -> true
@@ -387,14 +391,16 @@ object ImageUtil {
         Mojito.start(context) {
             urls(thumbList, originList)
             autoLoadTarget(defaultAutoLoad)
-            if (hasHdr) {
-                setActivityCoverLoader(HdrActivityCoverLoader())
+            if (hasRichMedia) {
+                if (hasHdr) {
+                    setActivityCoverLoader(HdrActivityCoverLoader(enableHdr = true))
+                }
                 multiContentLoader(
                     providerLoader = { pos ->
                         HdrSketchImageLoadFactory(originList.getOrNull(pos).orEmpty())
                     },
                     providerEnableTargetLoad = { pos ->
-                        defaultAutoLoad || originList.getOrNull(pos).orEmpty().isCoolApkHdrUrl()
+                        defaultAutoLoad || originList.getOrNull(pos).orEmpty().isCoolApkRichMediaUrl()
                     }
                 )
             }
@@ -438,8 +444,10 @@ object ImageUtil {
             progressLoader {
                 DefaultPercentProgress()
             }
-            if (targetUrl.isCoolApkHdrUrl()) {
-                setActivityCoverLoader(HdrActivityCoverLoader())
+            if (targetUrl.isCoolApkRichMediaUrl()) {
+                if (targetUrl.isCoolApkHdrUrl()) {
+                    setActivityCoverLoader(HdrActivityCoverLoader(enableHdr = true))
+                }
                 multiContentLoader(
                     providerLoader = { HdrSketchImageLoadFactory(targetUrl) },
                     providerEnableTargetLoad = { true }
