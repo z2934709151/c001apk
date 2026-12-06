@@ -6,6 +6,7 @@ data class TotalReplyResponse(
     val status: Int?,
     val error: Int?,
     val message: String?,
+    val messageStatus: String? = null,
     val data: List<Data>?
 ) {
 
