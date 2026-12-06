@@ -147,6 +147,10 @@ class FeedViewModel @AssistedInject constructor(
                     if (reply != null) {
                         if (reply.message != null) {
                             footerState.postValue(FooterState.LoadingError(reply.message))
+                            if (reply.messageStatus == "err_request_captcha") {
+                                pendingValidateAction = "fetchReply"
+                                onGetValidateCaptcha()
+                            }
                             return@collect
                         } else if (!reply.data.isNullOrEmpty()) {
                             if (firstItem == null)
@@ -274,7 +278,9 @@ class FeedViewModel @AssistedInject constructor(
     val scroll = MutableLiveData<Event<Boolean>>()
     val notify = MutableLiveData<Event<Boolean>>()
     var replyData = HashMap<String, String>()
+    private var pendingValidateAction: String = "postReply"
     fun onPostReply() {
+        pendingValidateAction = "postReply"
         viewModelScope.launch(Dispatchers.IO) {
             networkRepo.postReply(replyData, rid.toString(), type.toString())
                 .collect { result ->
@@ -339,7 +345,12 @@ class FeedViewModel @AssistedInject constructor(
                         if (response.data != null) {
                             toastText.postValue(Event(response.data))
                             if (response.data == "验证通过") {
-                                onPostReply()
+                                if (pendingValidateAction == "fetchReply") {
+                                    isRefreshing = true
+                                    fetchFeedReply()
+                                } else {
+                                    onPostReply()
+                                }
                             }
                         } else if (response.message != null) {
                             toastText.postValue(Event(response.message))
