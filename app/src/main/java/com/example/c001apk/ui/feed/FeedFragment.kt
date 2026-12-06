@@ -44,6 +44,7 @@ import com.example.c001apk.util.ClipboardUtil
 import com.example.c001apk.util.IntentUtil
 import com.example.c001apk.util.PrefManager
 import com.example.c001apk.util.ToastUtil
+import com.example.c001apk.util.TokenDeviceUtils
 import com.example.c001apk.view.StaggerItemDecoration
 import com.example.c001apk.view.StickyItemDecorator
 import com.google.android.material.behavior.HideBottomViewOnScrollBehavior
@@ -138,16 +139,15 @@ class FeedFragment : BaseFragment<FragmentFeedBinding>(), IOnPublishClickListene
                     behavior = fabViewBehavior
                 }
                 setOnClickListener {
-                    if (PrefManager.SZLMID == "") {
-                        Toast.makeText(requireContext(), SZLM_ID, Toast.LENGTH_SHORT)
-                            .show()
-                    } else {
-                        viewModel.rid = viewModel.id
-                        viewModel.ruid = viewModel.uid
-                        viewModel.uname = viewModel.funame
-                        viewModel.type = "feed"
-                        initReply()
+                    if (PrefManager.SZLMID.isEmpty()) {
+                        PrefManager.SZLMID = TokenDeviceUtils.randHexString(16)
+                        PrefManager.xAppDevice = TokenDeviceUtils.getDeviceCode(false)
                     }
+                    viewModel.rid = viewModel.id
+                    viewModel.ruid = viewModel.uid
+                    viewModel.uname = viewModel.funame
+                    viewModel.type = "feed"
+                    initReply()
                 }
             }
             ViewCompat.setOnApplyWindowInsetsListener(binding.reply) { _, insets ->
@@ -659,28 +659,31 @@ class FeedFragment : BaseFragment<FragmentFeedBinding>(), IOnPublishClickListene
                 return
             }
             if (PrefManager.isLogin) {
-                if (PrefManager.SZLMID == "") {
-                    Toast.makeText(requireContext(), SZLM_ID, Toast.LENGTH_SHORT).show()
-                } else {
-                    viewModel.rid = id
-                    viewModel.ruid = uid
-                    viewModel.uname = username
-                    viewModel.type = "reply"
-                    viewModel.position = position
-                    viewModel.rPosition = rPosition
-                    initReply()
+                if (PrefManager.SZLMID.isEmpty()) {
+                    PrefManager.SZLMID = TokenDeviceUtils.randHexString(16)
+                    PrefManager.xAppDevice = TokenDeviceUtils.getDeviceCode(false)
                 }
+                viewModel.rid = id
+                viewModel.ruid = uid
+                viewModel.uname = username
+                viewModel.type = "reply"
+                viewModel.position = position
+                viewModel.rPosition = rPosition
+                initReply()
             }
         }
 
         override fun onLikeClick(type: String, id: String, isLike: Int) {
-            if (PrefManager.isLogin)
-                if (PrefManager.SZLMID.isEmpty())
-                    Toast.makeText(requireContext(), SZLM_ID, Toast.LENGTH_SHORT).show()
-                else if (type == "feed")
+            if (PrefManager.isLogin) {
+                if (PrefManager.SZLMID.isEmpty()) {
+                    PrefManager.SZLMID = TokenDeviceUtils.randHexString(16)
+                    PrefManager.xAppDevice = TokenDeviceUtils.getDeviceCode(false)
+                }
+                if (type == "feed")
                     viewModel.onLikeFeed(id, isLike)
                 else
                     viewModel.onLikeReply(id, isLike)
+            }
         }
 
         override fun showTotalReply(id: String, uid: String, position: Int, rPosition: Int?) {

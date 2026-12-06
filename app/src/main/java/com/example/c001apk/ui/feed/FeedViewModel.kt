@@ -280,7 +280,7 @@ class FeedViewModel @AssistedInject constructor(
                 .collect { result ->
                     val feedReplyList = feedReplyData.value?.toMutableList() ?: ArrayList()
                     val response = result.getOrNull()
-                    response?.let {
+                    if (response != null) {
                         if (response.data != null) {
                             toastText.postValue(Event("回复成功"))
                             closeSheet.postValue(Event(true))
@@ -299,10 +299,16 @@ class FeedViewModel @AssistedInject constructor(
                             response.message?.let {
                                 toastText.postValue(Event(it))
                             }
-                            if (response.messageStatus == "err_request_captcha") {
+                            if (response.messageStatus == "err_request_captcha" ||
+                                response.messageStatus == "err_request_captcha_v2"
+                            ) {
                                 onGetValidateCaptcha()
                             }
                         }
+                    } else {
+                        val errMsg = result.exceptionOrNull()?.message ?: "回复失败，请重试"
+                        toastText.postValue(Event(errMsg))
+                        result.exceptionOrNull()?.printStackTrace()
                     }
                 }
         }
@@ -311,13 +317,13 @@ class FeedViewModel @AssistedInject constructor(
     val createDialog = MutableLiveData<Event<Bitmap>>()
     private fun onGetValidateCaptcha() {
         viewModelScope.launch(Dispatchers.IO) {
-            networkRepo.getValidateCaptcha("/v6/account/captchaImage?${System.currentTimeMillis() / 1000}&w=270=&h=113")
+            networkRepo.getValidateCaptcha("/v6/account/captchaImage?${System.currentTimeMillis() / 1000}&w=270&h=113")
                 .collect { result ->
                     val response = result.getOrNull()
                     response?.let {
                         val responseBody = response.body()
                         val bitmap = BitmapFactory.decodeStream(responseBody?.byteStream())
-                        createDialog.postValue(Event(bitmap))
+                        bitmap?.let { bmp -> createDialog.postValue(Event(bmp)) }
                     }
                 }
         }
